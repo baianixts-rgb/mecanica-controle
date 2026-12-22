@@ -1,0 +1,198 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mecânica | Controle de Membros</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101010;color:#fff;font-family:Arial,sans-serif}
+header{background:#191919;padding:20px;border-bottom:2px solid #e32636}
+header h2{margin:0;color:#ff3545}
+main{max-width:950px;margin:auto;padding:20px}
+.card{background:#1b1b1b;padding:18px;border-radius:12px;margin-bottom:16px;border:1px solid #333}
+input,button{width:100%;padding:13px;margin:7px 0;border-radius:7px;border:1px solid #444;font-size:15px}
+input{background:#101010;color:white}
+button{background:#d7192d;color:white;font-weight:bold;border:0;cursor:pointer}
+button.secondary{background:#333}
+h3{color:#ff4655}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{text-align:center;background:#292020;padding:15px;border-radius:10px}
+.stat strong{display:block;font-size:25px;color:#ff4655;margin-top:8px}
+.hidden{display:none}
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px;border-bottom:1px solid #444;text-align:left}
+.scroll{overflow-x:auto}
+small{color:#aaa}
+@media(max-width:550px){.stats{grid-template-columns:1fr}main{padding:12px}}
+</style>
+</head>
+<body>
+<header>
+<h2>🔧 MECÂNICA</h2>
+<small>CONTROLE DE MEMBROS</small>
+</header>
+
+<main>
+<section id="login" class="card">
+<h3>🔒 Acesso administrativo</h3>
+<input id="usuario" value="Kevinskiy" placeholder="Usuário">
+<input id="senha" type="password" placeholder="Senha">
+<button onclick="entrar()">ENTRAR NO PAINEL</button>
+<p id="erro"></p>
+</section>
+
+<section id="painel" class="hidden">
+<div class="card">
+<h3>Bem-vindo, Kevinskiy!</h3>
+<button class="secondary" onclick="sair()">Sair do painel</button>
+</div>
+
+<div class="stats">
+<div class="stat">Total ativo<strong id="total">0</strong></div>
+<div class="stat">Membros<strong id="ativos">0</strong></div>
+<div class="stat">Saídas<strong id="desligados">0</strong></div>
+</div>
+
+<div class="card">
+<h3>➕ Cadastrar membro</h3>
+<input id="nome" placeholder="Nome do membro">
+<input id="discord_id" placeholder="ID do membro">
+<input id="cargo" placeholder="Cargo">
+<label>Data de entrada</label>
+<input id="data_entrada" type="date">
+<button onclick="cadastrar()">CADASTRAR MEMBRO</button>
+</div>
+
+<div class="card">
+<h3>👥 Membros ativos</h3>
+<div class="scroll">
+<table>
+<thead><tr><th>Nome</th><th>ID</th><th>Cargo</th><th>Entrada</th><th>Ação</th></tr></thead>
+<tbody id="lista"></tbody>
+</table>
+</div>
+</div>
+
+<div class="card">
+<h3>📋 Histórico de saídas</h3>
+<div id="historico"></div>
+</div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function api(url, options={}) {
+ const response = await fetch(url,{
+  credentials:"same-origin",
+  headers:{"Content-Type":"application/json",...(options.headers||{})},
+  ...options
+ });
+ const data = await response.json().catch(()=>({}));
+ if(!response.ok) throw new Error(data.erro||"Erro na operação");
+ return data;
+}
+
+async function entrar(){
+ try{
+  await api("/api/login",{
+   method:"POST",
+   body:JSON.stringify({
+    usuario:$("usuario").value,
+    senha:$("senha").value
+   })
+  });
+  $("login").classList.add("hidden");
+  $("painel").classList.remove("hidden");
+  carregar();
+ }catch(e){$("erro").textContent=e.message}
+}
+
+async function sair(){
+ await api("/api/logout",{method:"POST"});
+ $("painel").classList.add("hidden");
+ $("login").classList.remove("hidden");
+ $("senha").value="";
+}
+
+async function carregar(){
+ try{
+  const [membros,saidas]=await Promise.all([
+   api("/api/membros"),api("/api/saidas")
+  ]);
+  $("total").textContent=membros.length;
+  $("ativos").textContent=membros.length;
+  $("desligados").textContent=saidas.length;
+
+  $("lista").innerHTML=membros.map(m=>`
+   <tr>
+   <td>${seguro(m.nome)}</td>
+   <td>${seguro(m.discord_id)}</td>
+   <td>${seguro(m.cargo||"-")}</td>
+   <td>${dataBR(m.data_entrada)}</td>
+   <td><button onclick="registrarSaida(${m.id})">Saída</button></td>
+   </tr>`).join("");
+
+  $("historico").innerHTML=saidas.map(s=>`
+   <div class="card">
+   <b>${seguro(s.nome)}</b><br>
+   ID: ${seguro(s.discord_id)}<br>
+   Data: ${dataBR(s.data_saida)}<br>
+   Motivo: ${seguro(s.motivo)}
+   </div>`).join("")||"Nenhuma saída registrada.";
+ }catch(e){
+  $("erro").textContent=e.message;
+  $("painel").classList.add("hidden");
+  $("login").classList.remove("hidden");
+ }
+}
+
+async function cadastrar(){
+ try{
+  await api("/api/membros",{
+   method:"POST",
+   body:JSON.stringify({
+    nome:$("nome").value,
+    discord_id:$("discord_id").value,
+    cargo:$("cargo").value,
+    data_entrada:$("data_entrada").value
+   })
+  });
+  alert("Membro cadastrado!");
+  $("nome").value="";
+  $("discord_id").value="";
+  $("cargo").value="";
+  carregar();
+ }catch(e){alert(e.message)}
+}
+
+async function registrarSaida(id){
+ const motivo=prompt("Qual o motivo da saída?");
+ if(!motivo)return;
+ const data_saida=prompt("Data da saída (AAAA-MM-DD):");
+ if(!data_saida)return;
+ try{
+  await api(`/api/membros/${id}/saida`,{
+   method:"POST",
+   body:JSON.stringify({motivo,data_saida})
+  });
+  alert("Saída registrada!");
+  carregar();
+ }catch(e){alert(e.message)}
+}
+
+function seguro(v){
+ const el=document.createElement("span");
+ el.textContent=String(v??"");
+ return el.innerHTML;
+}
+function dataBR(v){
+ if(!v)return "-";
+ return String(v).slice(0,10).split("-").reverse().join("/");
+}
+</script>
+</body>
+</html>
